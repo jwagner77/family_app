@@ -258,6 +258,14 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('home');
   const [tabSyncTicks, setTabSyncTicks] = useState({});
+  const [avatarImgError, setAvatarImgError] = useState(false);
+
+  const userAvatarUrl = user?.picture_url || user?.avatar || '';
+  const userAvatarInitial = (((user?.display_name || user?.username || '?').trim().charAt(0)) || '?').toUpperCase();
+
+  useEffect(() => {
+    setAvatarImgError(false);
+  }, [userAvatarUrl]);
 
   // Unified Real-Time Backend Stream (SSE + lightweight revision watcher)
   useEffect(() => {
@@ -1642,9 +1650,11 @@ export default function App() {
                 <div 
                   className="user-profile-trigger"
                   onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
+                  title={user.display_name || user.username}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
+                    justifyContent: isSidebarCollapsed ? 'center' : 'flex-start',
                     gap: '0.5rem',
                     padding: '0.5rem',
                     borderRadius: 'var(--radius)',
@@ -1660,15 +1670,20 @@ export default function App() {
                     if (!isUserMenuOpen) e.currentTarget.style.background = 'transparent';
                   }}
                 >
-                  {user.picture_url ? (
+                  {userAvatarUrl && !avatarImgError ? (
                     <img 
-                      src={user.picture_url} 
-                      alt={user.display_name} 
+                      src={userAvatarUrl} 
+                      alt={user.display_name || user.username}
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarImgError(true)}
                       style={{
                         width: '28px',
                         height: '28px',
+                        minWidth: '28px',
+                        flexShrink: 0,
                         borderRadius: '50%',
                         objectFit: 'cover',
+                        display: 'block',
                         border: '2px solid var(--primary)'
                       }}
                     />
@@ -1677,17 +1692,21 @@ export default function App() {
                       style={{
                         width: '28px',
                         height: '28px',
+                        minWidth: '28px',
+                        flexShrink: 0,
                         borderRadius: '50%',
                         background: 'var(--primary)',
                         color: 'var(--primary-foreground)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontWeight: 'bold',
-                        fontSize: '0.75rem'
+                        fontWeight: '700',
+                        fontSize: '0.8rem',
+                        lineHeight: 1,
+                        userSelect: 'none'
                       }}
                     >
-                      {(user.display_name || user.username).substring(0, 2).toUpperCase()}
+                      {userAvatarInitial}
                     </div>
                   )}
                   {!isSidebarCollapsed && (

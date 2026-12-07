@@ -225,7 +225,7 @@ export default function RecipesView({ showToast, user }) {
 
   const openEditForm = async (recipe, e) => {
     if (e) e.stopPropagation();
-    if (recipe && recipe.id && (!recipe.ingredients || !recipe.instructions)) {
+    if (recipe && recipe.id && (!recipe.ingredients || !recipe.instructions || !recipe.notes)) {
       try {
         const res = await fetch(`/api/recipes/${recipe.id}`);
         if (res.ok) {
@@ -567,12 +567,23 @@ export default function RecipesView({ showToast, user }) {
       )}
 
       {/* Recipe Detail Modal */}
-      {currentRecipe && !isFormOpen && (
+      {currentRecipe && !isFormOpen && (() => {
+        const detailIngredients = Array.isArray(currentRecipe.ingredients) ? currentRecipe.ingredients : [];
+        const detailInstructions = Array.isArray(currentRecipe.instructions) ? currentRecipe.instructions : [];
+        const detailNotes = Array.isArray(currentRecipe.notes)
+          ? currentRecipe.notes
+              .map(n => (typeof n === 'string' ? n : (n?.note_text || '')))
+              .filter(txt => txt.trim() !== '')
+          : (typeof currentRecipe.notes === 'string' && currentRecipe.notes.trim() ? [currentRecipe.notes.trim()] : []);
+
+        return (
         <div className="modal-overlay" onClick={() => setCurrentRecipe(null)}>
-          <div className="modal-content recipe-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2 style={{ fontSize: '1.35rem', fontWeight: 700, margin: 0, wordBreak: 'break-word' }}>{currentRecipe.title || 'Untitled Recipe'}</h2>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexShrink: 0 }}>
+          <div className="modal-content recipe-modal recipe-detail-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header" style={{ padding: 'clamp(0.85rem, 1.5vh, 1.25rem) clamp(1rem, 2vw, 1.5rem)' }}>
+              <h2 style={{ fontSize: 'clamp(1.1rem, 1rem + 0.6vw, 1.4rem)', fontWeight: 700, margin: 0, wordBreak: 'break-word', lineHeight: 1.25 }}>
+                {currentRecipe.title || 'Untitled Recipe'}
+              </h2>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
                 {currentRecipe.source_url && (
                   <a
                     href={currentRecipe.source_url.startsWith('http') ? currentRecipe.source_url : `https://${currentRecipe.source_url}`}
@@ -603,7 +614,7 @@ export default function RecipesView({ showToast, user }) {
                   <Star size={18} fill={currentRecipe.favorite ? '#f1c40f' : 'transparent'} />
                 </button>
                 {canWrite && (
-                  <button className="btn btn-outline btn-sm" style={{ padding: '0.4rem 0.6rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }} onClick={(e) => openEditForm(currentRecipe, e)}>
+                  <button className="btn btn-outline btn-sm" style={{ padding: '0.4rem 0.65rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }} onClick={(e) => openEditForm(currentRecipe, e)}>
                     <Edit2 size={14} /> Edit
                   </button>
                 )}
@@ -613,120 +624,182 @@ export default function RecipesView({ showToast, user }) {
               </div>
             </div>
             
-            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', overflowY: 'auto', paddingBottom: '2.5rem' }}>
-              {currentRecipe.image_path ? (
-                <img 
-                  src={currentRecipe.image_path} 
-                  alt={currentRecipe.title} 
-                  style={{ width: '100%', maxHeight: '320px', objectFit: 'cover', borderRadius: 'var(--radius)' }} 
-                />
-              ) : (
-                <div style={{ width: '100%', height: '120px', background: 'linear-gradient(135deg, var(--primary-light), var(--accent))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2.75rem', borderRadius: 'var(--radius)' }}>🍳</div>
-              )}
+            <div className="modal-body recipe-detail-body">
+              {/* Responsive Hero: Image + Description + Meta Stats */}
+              <div className="recipe-detail-hero">
+                {currentRecipe.image_path ? (
+                  <img 
+                    src={currentRecipe.image_path} 
+                    alt={currentRecipe.title} 
+                    className="recipe-detail-hero-img"
+                  />
+                ) : (
+                  <div className="recipe-detail-hero-placeholder">🍳</div>
+                )}
 
-              {currentRecipe.description && (
-                <p style={{ fontSize: '1.05rem', lineHeight: '1.6', margin: 0, color: 'var(--foreground)' }}>{currentRecipe.description}</p>
-              )}
+                <div className="recipe-detail-hero-info">
+                  {currentRecipe.description && (
+                    <p style={{ fontSize: 'clamp(0.88rem, 0.84rem + 0.25vw, 1rem)', lineHeight: '1.55', margin: 0, color: 'var(--foreground)', overflowWrap: 'anywhere' }}>
+                      {currentRecipe.description}
+                    </p>
+                  )}
 
-              {/* Recipe Meta Stats */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '1rem' }}>
-                <div className="card text-center" style={{ padding: '0.85rem', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
-                  <Clock size={20} style={{ color: 'var(--primary)' }} />
-                  <span className="text-muted text-sm" style={{ display: 'block' }}>Prep Time</span>
-                  <strong style={{ fontSize: '1rem' }}>{currentRecipe.prep_time ? `${currentRecipe.prep_time} mins` : 'N/A'}</strong>
-                </div>
-                <div className="card text-center" style={{ padding: '0.85rem', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
-                  <Clock size={20} style={{ color: 'var(--primary)' }} />
-                  <span className="text-muted text-sm" style={{ display: 'block' }}>Cook Time</span>
-                  <strong style={{ fontSize: '1rem' }}>{currentRecipe.cook_time ? `${currentRecipe.cook_time} mins` : 'N/A'}</strong>
-                </div>
-                <div className="card text-center" style={{ padding: '0.85rem', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
-                  <Users size={20} style={{ color: 'var(--primary)' }} />
-                  <span className="text-muted text-sm" style={{ display: 'block' }}>Servings</span>
-                  <strong style={{ fontSize: '1rem' }}>{currentRecipe.servings ? `${currentRecipe.servings} portions` : 'N/A'}</strong>
+                  {/* Recipe Meta Stats */}
+                  <div className="recipe-detail-meta-grid">
+                    <div className="card recipe-detail-card recipe-detail-stat">
+                      <Clock size={17} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                      <div>
+                        <span className="text-muted" style={{ display: 'block', fontSize: '0.72rem' }}>Prep Time</span>
+                        <strong style={{ fontSize: '0.92rem' }}>{currentRecipe.prep_time ? `${currentRecipe.prep_time} mins` : 'N/A'}</strong>
+                      </div>
+                    </div>
+                    <div className="card recipe-detail-card recipe-detail-stat">
+                      <Clock size={17} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                      <div>
+                        <span className="text-muted" style={{ display: 'block', fontSize: '0.72rem' }}>Cook Time</span>
+                        <strong style={{ fontSize: '0.92rem' }}>{currentRecipe.cook_time ? `${currentRecipe.cook_time} mins` : 'N/A'}</strong>
+                      </div>
+                    </div>
+                    <div className="card recipe-detail-card recipe-detail-stat">
+                      <Users size={17} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                      <div>
+                        <span className="text-muted" style={{ display: 'block', fontSize: '0.72rem' }}>Servings</span>
+                        <strong style={{ fontSize: '0.92rem' }}>{currentRecipe.servings ? `${currentRecipe.servings} portions` : 'N/A'}</strong>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Ingredients and Instructions Side-by-Side */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem', alignItems: 'start' }}>
+              {/* Dynamic Screen-Adaptive Grid: All Ingredients, Instructions, and Notes */}
+              <div className={`recipe-detail-sections${detailNotes.length > 0 ? ' has-notes' : ''}`}>
                 {/* Ingredients Pane */}
-                <div className="card" style={{ padding: '1.25rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Ingredients</h3>
+                <div className="card recipe-detail-card recipe-detail-ingredients">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <h3 style={{ margin: 0, fontSize: 'clamp(0.98rem, 0.92rem + 0.3vw, 1.12rem)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                      <span>Ingredients</span>
+                      <span className="recipe-detail-count">{detailIngredients.length}</span>
+                    </h3>
                     <button 
                       className="btn btn-outline btn-sm" 
-                      style={{ fontSize: '0.78rem', padding: '0.3rem 0.6rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+                      style={{ fontSize: '0.76rem', padding: '0.28rem 0.55rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                       onClick={() => handleAddRecipeClick(currentRecipe)}
                     >
-                      <ShoppingCart size={13} /> Add ingredients to List
+                      <ShoppingCart size={13} /> Add to List
                     </button>
                   </div>
                   <ul style={{ listStyleType: 'none', paddingLeft: 0, margin: 0, display: 'flex', flexDirection: 'column' }}>
-                    {currentRecipe.ingredients?.map((ing, idx) => (
-                      <li key={idx} style={{ padding: '0.55rem 0', borderBottom: idx < currentRecipe.ingredients.length - 1 ? '1px solid var(--border)' : 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
-                        <span style={{ flex: 1, wordBreak: 'break-word', fontSize: '0.92rem' }}>{ing.name}</span>
-                        <span style={{ fontWeight: '600', color: 'var(--primary)', whiteSpace: 'nowrap', textAlign: 'right', fontSize: '0.92rem' }}>
-                          {ing.amount} {ing.unit}
-                        </span>
-                      </li>
-                    ))}
-                    {(!currentRecipe.ingredients || currentRecipe.ingredients.length === 0) && (
-                      <li style={{ color: 'var(--text-muted)', fontSize: '0.88rem', fontStyle: 'italic', padding: '0.5rem 0' }}>No ingredients listed.</li>
+                    {detailIngredients.map((ing, idx) => {
+                      const qtyText = [ing.amount, ing.unit].filter(Boolean).join(' ').trim();
+                      const ingLabel = (ing.name || ing.raw_text || '').trim();
+                      return (
+                        <li
+                          key={ing.id || idx}
+                          style={{
+                            padding: '0.48rem 0',
+                            borderBottom: idx < detailIngredients.length - 1 ? '1px solid var(--border)' : 'none',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'baseline',
+                            gap: '0.75rem'
+                          }}
+                        >
+                          <span style={{ flex: 1, overflowWrap: 'anywhere', fontSize: 'clamp(0.84rem, 0.8rem + 0.2vw, 0.94rem)', lineHeight: 1.45 }}>
+                            {ingLabel || qtyText}
+                          </span>
+                          {qtyText && ingLabel && (
+                            <span style={{ fontWeight: '600', color: 'var(--primary)', whiteSpace: 'nowrap', textAlign: 'right', fontSize: 'clamp(0.82rem, 0.78rem + 0.2vw, 0.92rem)', flexShrink: 0 }}>
+                              {qtyText}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                    {detailIngredients.length === 0 && (
+                      <li style={{ color: 'var(--text-muted)', fontSize: '0.88rem', fontStyle: 'italic', padding: '0.35rem 0' }}>No ingredients listed.</li>
                     )}
                   </ul>
                 </div>
 
                 {/* Instructions Pane */}
-                <div className="card" style={{ padding: '1.25rem' }}>
-                  <h3 style={{ marginTop: 0, marginBottom: '1rem', fontSize: '1.1rem' }}>Instructions</h3>
-                  <ol style={{ paddingLeft: '1.25rem', margin: 0, display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                    {currentRecipe.instructions?.map((inst, idx) => (
-                      <li key={idx} style={{ paddingBottom: idx < currentRecipe.instructions.length - 1 ? '0.65rem' : 0, borderBottom: idx < currentRecipe.instructions.length - 1 ? '1px dashed var(--border)' : 'none', lineHeight: '1.6', fontSize: '0.92rem' }}>
+                <div className="card recipe-detail-card recipe-detail-instructions">
+                  <h3 style={{ marginTop: 0, marginBottom: '0.85rem', fontSize: 'clamp(0.98rem, 0.92rem + 0.3vw, 1.12rem)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <span>Instructions</span>
+                    <span className="recipe-detail-count">{detailInstructions.length}</span>
+                  </h3>
+                  <ol style={{ paddingLeft: '1.35rem', margin: 0, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    {detailInstructions.map((inst, idx) => (
+                      <li
+                        key={inst.id || idx}
+                        style={{
+                          paddingBottom: idx < detailInstructions.length - 1 ? '0.6rem' : 0,
+                          borderBottom: idx < detailInstructions.length - 1 ? '1px dashed var(--border)' : 'none',
+                          lineHeight: '1.58',
+                          fontSize: 'clamp(0.84rem, 0.8rem + 0.2vw, 0.94rem)',
+                          whiteSpace: 'pre-wrap',
+                          overflowWrap: 'anywhere'
+                        }}
+                      >
                         {inst.instruction_text}
                       </li>
                     ))}
-                    {(!currentRecipe.instructions || currentRecipe.instructions.length === 0) && (
-                      <li style={{ color: 'var(--text-muted)', fontSize: '0.88rem', fontStyle: 'italic', listStyleType: 'none', marginLeft: '-1.25rem' }}>No instructions listed.</li>
+                    {detailInstructions.length === 0 && (
+                      <li style={{ color: 'var(--text-muted)', fontSize: '0.88rem', fontStyle: 'italic', listStyleType: 'none', marginLeft: '-1.35rem' }}>No instructions listed.</li>
                     )}
                   </ol>
                 </div>
-              </div>
 
-              {/* Recipe Notes & Tips Section */}
-              {currentRecipe.notes && currentRecipe.notes.length > 0 && (
-                <div className="card" style={{ padding: '1.25rem' }}>
-                  <h3 style={{ marginTop: 0, marginBottom: '0.75rem', fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <FileText size={18} style={{ color: 'var(--primary)' }} /> Notes & Tips
+                {/* Recipe Notes & Tips Section — always rendered, dynamically positioned */}
+                <div className={`card recipe-detail-card recipe-detail-notes${detailNotes.length === 0 ? ' is-empty' : ''}`}>
+                  <h3 style={{ marginTop: 0, marginBottom: '0.75rem', fontSize: 'clamp(0.98rem, 0.92rem + 0.3vw, 1.12rem)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <FileText size={17} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                    <span>Notes & Tips</span>
+                    <span className="recipe-detail-count">{detailNotes.length}</span>
                   </h3>
-                  <ul style={{ paddingLeft: '1.25rem', margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {currentRecipe.notes.map((note, idx) => (
-                      <li key={idx} style={{ lineHeight: '1.6', fontSize: '0.92rem', color: 'var(--foreground)' }}>
-                        {typeof note === 'string' ? note : note.note_text}
-                      </li>
-                    ))}
-                  </ul>
+                  {detailNotes.length > 0 ? (
+                    <ul style={{ paddingLeft: '1.2rem', margin: 0, display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                      {detailNotes.map((noteText, idx) => (
+                        <li
+                          key={idx}
+                          style={{
+                            lineHeight: '1.55',
+                            fontSize: 'clamp(0.84rem, 0.8rem + 0.2vw, 0.93rem)',
+                            color: 'var(--foreground)',
+                            whiteSpace: 'pre-wrap',
+                            overflowWrap: 'anywhere'
+                          }}
+                        >
+                          {noteText}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.86rem', fontStyle: 'italic' }}>
+                      No notes listed.
+                    </p>
+                  )}
                 </div>
-              )}
+              </div>
 
               {/* Template Export Selector */}
               {templates.length > 0 && (
-                <div className="card" style={{ padding: '1.25rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', flexShrink: 0, minHeight: 'fit-content' }}>
+                <div className="card recipe-detail-card" style={{ padding: 'clamp(0.85rem, 1.5vw, 1.25rem)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.85rem' }}>
                   <div>
-                    <strong style={{ fontSize: '1rem' }}>Export Recipe to Word</strong>
-                    <p className="text-muted text-sm" style={{ margin: '0.25rem 0 0 0' }}>Select a template to generate a structured document.</p>
+                    <strong style={{ fontSize: '0.96rem' }}>Export Recipe to Word</strong>
+                    <p className="text-muted text-sm" style={{ margin: '0.2rem 0 0 0' }}>Select a template to generate a structured document.</p>
                   </div>
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                     <select 
                       value={defaultTemplateId}
                       onChange={(e) => setDefaultTemplateId(e.target.value)}
                       className="input-control"
-                      style={{ minWidth: '160px', height: '2.5rem' }}
+                      style={{ minWidth: '160px', height: '2.4rem' }}
                     >
                       {templates.map(t => (
                         <option key={t.id} value={t.id}>{t.name} {t.is_default ? '(Default)' : ''}</option>
                       ))}
                     </select>
-                    <button className="btn btn-outline" style={{ height: '2.5rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }} onClick={() => handleExportWord(currentRecipe.id)}>
+                    <button className="btn btn-outline" style={{ height: '2.4rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }} onClick={() => handleExportWord(currentRecipe.id)}>
                       <Download size={16} /> Export
                     </button>
                   </div>
@@ -734,7 +807,7 @@ export default function RecipesView({ showToast, user }) {
               )}
             </div>
             
-            <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div className="modal-footer" style={{ padding: 'clamp(0.75rem, 1.4vh, 1.1rem) clamp(1rem, 2vw, 1.5rem)', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
               <div style={{ display: 'flex', gap: '0.75rem' }}>
                 {canWrite && (
                   <button className="btn btn-secondary" style={{ color: 'var(--danger)' }} onClick={() => handleDeleteRecipe(currentRecipe.id)}>
@@ -746,7 +819,8 @@ export default function RecipesView({ showToast, user }) {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Recipe Create/Edit Form Modal */}
       {isFormOpen && (

@@ -1930,7 +1930,8 @@ app.post('/api/auth/passthrough', async (req, res) => {
       return res.status(401).json({ error: 'Unauthorized: Invalid or missing API key' });
     }
 
-    const { username, display_name, role_name } = req.body;
+    const { username, display_name, role_name, picture_url, picture, avatar } = req.body;
+    const incomingPicture = picture_url || picture || avatar || null;
     if (!username) {
       return res.status(400).json({ error: 'Missing username in request body' });
     }
@@ -1947,12 +1948,27 @@ app.post('/api/auth/passthrough', async (req, res) => {
       
       const randomPassword = crypto.randomBytes(16).toString('hex');
       const newUserId = await createUser(username, randomPassword, role.id, display_name || username, 'sso');
+      if (incomingPicture) {
+        const db = await getDb();
+        await db.run('UPDATE users SET picture_url = ? WHERE id = ?', [incomingPicture, newUserId]);
+      }
       user = await getUserById(newUserId);
     } else {
-      // Update display name if changed
+      // Update display name and/or SSO picture if changed
+      const updates = [];
+      const vals = [];
       if (display_name && user.display_name !== display_name) {
+        updates.push('display_name = ?');
+        vals.push(display_name);
+      }
+      if (incomingPicture && (!user.picture_url || user.picture_url.startsWith('http') || user.picture_url.startsWith('/uploads/sso-avatar-'))) {
+        updates.push('picture_url = ?');
+        vals.push(incomingPicture);
+      }
+      if (updates.length > 0) {
         const db = await getDb();
-        await db.run('UPDATE users SET display_name = ? WHERE id = ?', [display_name, user.id]);
+        vals.push(user.id);
+        await db.run(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`, vals);
         user = await getUserById(user.id);
       }
     }
@@ -4090,7 +4106,7 @@ async function completeSsoLoginCallback(req, res, provider) {
 
       const dummyPassword = crypto.randomBytes(32).toString('hex');
       const displayName = idPayload.name || email.split('@')[0];
-      const pictureUrl = idPayload.picture || null;
+      const pictureUrl = idPayload.picture || idPayload.avatar_url || idPayload.photo || null;
       const authProviderName = provider === 'oidc' ? 'sso' : 'google';
 
       const newUserId = await createUser(email, dummyPassword, roleId, displayName, authProviderName);
@@ -4100,17 +4116,70 @@ async function completeSsoLoginCallback(req, res, provider) {
         await db.run('UPDATE users SET email = ? WHERE id = ?', [email, newUserId]);
       }
       user = await getUserById(newUserId);
-    } else {
-      // Keep email / picture_url synced if missing on existing user
+    }
+
+    // Resolve SSO profile picture from ID token claims or provider userinfo/Graph photo endpoint
+    let resolvedSsoPicture = idPayload.picture || idPayload.avatar_url || idPayload.photo || null;
+    if (!resolvedSsoPicture && tokenData.access_token) {
+      try {
+        if (provider === 'google') {
+          const uiRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+            headers: { Authorization: `Bearer ${tokenData.access_token}` }
+          });
+          if (uiRes.ok) {
+            const uiData = await uiRes.json();
+            if (uiData?.picture) resolvedSsoPicture = uiData.picture;
+          }
+        } else if (provider === 'oidc') {
+          // 1. Try Microsoft OIDC userinfo endpoint
+          const uiRes = await fetch('https://graph.microsoft.com/oidc/userinfo', {
+            headers: { Authorization: `Bearer ${tokenData.access_token}` }
+          });
+          if (uiRes.ok) {
+            const uiData = await uiRes.json();
+            if (uiData?.picture && typeof uiData.picture === 'string' && uiData.picture.startsWith('http')) {
+              resolvedSsoPicture = uiData.picture;
+            }
+          }
+          // 2. Try Microsoft Graph profile photo binary and cache locally under /uploads
+          if (!resolvedSsoPicture) {
+            const photoRes = await fetch('https://graph.microsoft.com/v1.0/me/photo/$value', {
+              headers: { Authorization: `Bearer ${tokenData.access_token}` }
+            });
+            if (photoRes.ok) {
+              const contentType = photoRes.headers.get('content-type') || 'image/jpeg';
+              if (contentType.startsWith('image/')) {
+                const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
+                const avatarBuf = Buffer.from(await photoRes.arrayBuffer());
+                if (avatarBuf.length > 0 && avatarBuf.length <= 5 * 1024 * 1024) {
+                  const avatarFilename = `sso-avatar-${user.id}.${ext}`;
+                  fs.writeFileSync(path.join(UPLOADS_DIR, avatarFilename), avatarBuf);
+                  resolvedSsoPicture = `/uploads/${avatarFilename}`;
+                }
+              }
+            }
+          }
+        }
+      } catch (picErr) {
+        console.warn(`[SSO] Optional profile picture fetch skipped for ${provider}:`, picErr.message);
+      }
+    }
+
+    // Keep email & SSO picture_url synced (preserve manually uploaded non-SSO local images)
+    {
       const updates = [];
       const vals = [];
       if (!user.email && email.includes('@')) {
         updates.push('email = ?');
         vals.push(email);
       }
-      if (!user.picture_url && idPayload.picture) {
+      const canSyncPicture =
+        !user.picture_url ||
+        user.picture_url.startsWith('http') ||
+        user.picture_url.startsWith('/uploads/sso-avatar-');
+      if (resolvedSsoPicture && canSyncPicture && user.picture_url !== resolvedSsoPicture) {
         updates.push('picture_url = ?');
-        vals.push(idPayload.picture);
+        vals.push(resolvedSsoPicture);
       }
       if (updates.length > 0) {
         vals.push(user.id);

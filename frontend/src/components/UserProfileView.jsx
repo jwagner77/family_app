@@ -159,6 +159,11 @@ export default function UserProfileView({ showToast, currentUser, onProfileUpdat
   const [email, setEmail] = useState(currentUser?.email || '');
   const [birthday, setBirthday] = useState(currentUser?.birthday || '');
   const [pictureUrl, setPictureUrl] = useState(currentUser?.picture_url || '');
+  const [pictureError, setPictureError] = useState(false);
+
+  useEffect(() => {
+    setPictureError(false);
+  }, [pictureUrl]);
 
   // Helper to parse gradient colors
   const parseGradientColors = (bgStr) => {
@@ -671,10 +676,12 @@ export default function UserProfileView({ showToast, currentUser, onProfileUpdat
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
             
             <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
-              {pictureUrl ? (
+              {pictureUrl && !pictureError ? (
                 <img 
                   src={pictureUrl} 
-                  alt={displayName || currentUser?.username} 
+                  alt={displayName || currentUser?.username}
+                  referrerPolicy="no-referrer"
+                  onError={() => setPictureError(true)}
                   style={{
                     width: '96px',
                     height: '96px',
@@ -696,11 +703,11 @@ export default function UserProfileView({ showToast, currentUser, onProfileUpdat
                     alignItems: 'center',
                     justifyContent: 'center',
                     fontWeight: 'bold',
-                    fontSize: '2rem',
+                    fontSize: '2.25rem',
                     boxShadow: 'var(--shadow-md)'
                   }}
                 >
-                  {(displayName || currentUser?.username || 'U').substring(0, 2).toUpperCase()}
+                  {((displayName || currentUser?.username || 'U').trim().charAt(0) || 'U').toUpperCase()}
                 </div>
               )}
               
